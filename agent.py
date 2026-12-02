@@ -312,7 +312,19 @@ def researcher_node(state: AgentState):
     # second Yahoo Finance call just to render the metric cards.
     return {"stock_data": metrics, "web_research": news, "ticker": resolved_ticker, "metrics": metrics_dict}
 
-
+def _content_to_text(content) -> str:
+    """Gemini can return a plain string or a list of content parts. Always return text."""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, list):
+        parts = []
+        for part in content:
+            if isinstance(part, str):
+                parts.append(part)
+            elif isinstance(part, dict) and isinstance(part.get("text"), str):
+                parts.append(part["text"])
+        return "".join(parts)
+    return str(content or "")
 def analyst_node(state: AgentState):
     """Agent 3: Compiles complete analytical report outcomes."""
     print(f"[AGENT LOG] Analyst Node compiling final report...")
@@ -364,7 +376,7 @@ def analyst_node(state: AgentState):
     """
 
     response = llm_analyst.invoke([HumanMessage(content=analysis_prompt)])
-    return {"messages": [AIMessage(content=response.content)]}
+    return {"messages": [AIMessage(content=_content_to_text(response.content))]}
 
 
 def route_after_initialize(state: AgentState):

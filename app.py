@@ -172,11 +172,21 @@ def render_price_chart(ticker: str, uid: str, s: dict):
         st.caption("⚠️ The price chart could not be drawn.")
 
 
-def extract_sentiment(text: str):
+def extract_sentiment(text):
     """Pulls the SENTIMENT tag out of the report and returns (sentiment, cleaned_text)."""
+    # Safety net: the model may hand back a list of content parts instead of a string.
+    if isinstance(text, list):
+        text = "".join(
+            p if isinstance(p, str) else p.get("text", "")
+            for p in text
+            if isinstance(p, (str, dict))
+        )
+    elif not isinstance(text, str):
+        text = str(text or "")
+
     match = re.search(r"SENTIMENT:\s*(BULLISH|NEUTRAL|BEARISH)", text, re.IGNORECASE)
     if not match:
-        return None, text
+       return None, text
     sentiment = match.group(1).upper()
     cleaned = (text[:match.start()] + text[match.end():]).strip()
     return sentiment, cleaned
