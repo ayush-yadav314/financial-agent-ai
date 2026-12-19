@@ -413,6 +413,6 @@ Released under the [MIT License](LICENSE).
 
 <div align="center">
 
-Built by [@ayush-yadav314](https://github.com/ayush-yadav314)
+Built by [@ayush-yadav314](https://github.com/ayush-yadav314) .
 
 </div>
