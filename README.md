@@ -153,7 +153,7 @@ comparison, overview) is computed in Python from Yahoo Finance data.
 
 A score needs at least three usable checks. 70% or more reads "Strong", 45% or more "Mixed", below that
 "Weak". The thresholds are generic and ignore industry norms (banks and software companies are valued
-differently), so treat the score as a transparent snapshot, not a prediction.
+differently), so treat the score as a transparent snapshot, not a prediction.Co-authored update
 
 </details>
 
