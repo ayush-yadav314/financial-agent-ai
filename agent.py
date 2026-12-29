@@ -3,6 +3,7 @@ import re
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
+from yfinance.exceptions import YFRateLimitError
 
 import yfinance as yf
 from dotenv import load_dotenv
@@ -94,27 +95,25 @@ llm_analyst = ChatGoogleGenerativeAI(
 # 3. DEFINE THE PROGRAMMATIC TOOLS
 # =====================================================================
 def fetch_stock_metrics(ticker: str):
-    """Tool: Fetches clean numerical fundamentals from Yahoo Finance.
-    Falls back to common Indian exchange suffixes (.NS, .BO) if the raw ticker
-    doesn't resolve, since the LLM sometimes omits the suffix.
-    Also retries once after a short delay if Yahoo Finance returns an empty/blocked
-    response, since this is a known intermittent issue with yfinance's unofficial API.
-    Returns a tuple: (resolved_ticker_or_original, formatted_metrics_string, metrics_dict)."""
+    """Tool: Fetches fundamentals from Yahoo Finance, with .NS/.BO fallback.
+    Stops immediately if Yahoo rate-limits us.
+    Returns (ticker, formatted_metrics_string, metrics_dict)."""
     candidates = [ticker]
     if "." not in ticker:
         candidates += [f"{ticker}.NS", f"{ticker}.BO"]
 
     last_error = None
+    rate_limited = False  # NEW
     for candidate in candidates:
-        for attempt in range(2):  # try once, retry once after a short delay if empty
+        for attempt in range(2):
             try:
                 stock = yf.Ticker(candidate)
                 info = stock.info
                 if not info.get("longName") and not info.get("currentPrice"):
                     if attempt == 0:
-                        time.sleep(1.5)  # brief pause — Yahoo's endpoint is sometimes just momentarily rate-limited
+                        time.sleep(1.5)
                         continue
-                    break  # give up on this candidate after retry
+                    break
                 margins = info.get('profitMargins', None)
                 margins_display = f"{margins * 100:.2f}%" if isinstance(margins, (int, float)) else "N/A"
                 cur = CURRENCY_SYMBOLS.get(info.get("currency"), "")
@@ -136,14 +135,21 @@ def fetch_stock_metrics(ticker: str):
         Profit Margins: {margins_display}
         """
                 return candidate, formatted, metrics_dict
+            except YFRateLimitError as e:  # NEW
+                last_error = e
+                rate_limited = True
+                break
             except Exception as e:
                 last_error = e
                 if attempt == 0:
                     time.sleep(1.5)
                     continue
                 break
-    print(f"[AGENT LOG] Metrics unavailable for {ticker} (tried {', '.join(candidates)}). Last error: {last_error!r}")
-    return ticker, f"Could not gather market metrics for '{ticker}' (tried: {', '.join(candidates)}). Last error: {last_error}", {}
+        if rate_limited:  # NEW
+            break
+
+    print(f"[AGENT LOG] Metrics unavailable for {ticker} (tried up to: {', '.join(candidates)}). Last error: {last_error!r}")
+    return ticker, f"Could not gather market metrics for '{ticker}'. Last error: {last_error}", {}
 
 def search_market_news(ticker: str) -> str:
     """Tool: Fetches web articles and sentiment trends via Tavily."""
