@@ -13,7 +13,7 @@ from langgraph.graph.message import add_messages
 from langgraph.checkpoint.memory import MemorySaver
 from langchain_google_genai import ChatGoogleGenerativeAI
 from langchain_core.messages import HumanMessage, AIMessage
-from langchain_community.tools import TavilyAnswer
+from tavily import TavilyClient
 
 # Explicitly pull configurations from your local .env file
 load_dotenv()
@@ -103,7 +103,7 @@ def fetch_stock_metrics(ticker: str):
         candidates += [f"{ticker}.NS", f"{ticker}.BO"]
 
     last_error = None
-    rate_limited = False  # NEW
+    rate_limited = False
     for candidate in candidates:
         for attempt in range(2):
             try:
@@ -135,7 +135,7 @@ def fetch_stock_metrics(ticker: str):
         Profit Margins: {margins_display}
         """
                 return candidate, formatted, metrics_dict
-            except YFRateLimitError as e:  # NEW
+            except YFRateLimitError as e:
                 last_error = e
                 rate_limited = True
                 break
@@ -145,7 +145,7 @@ def fetch_stock_metrics(ticker: str):
                     time.sleep(1.5)
                     continue
                 break
-        if rate_limited:  # NEW
+        if rate_limited:
             break
 
     print(f"[AGENT LOG] Metrics unavailable for {ticker} (tried up to: {', '.join(candidates)}). Last error: {last_error!r}")
@@ -154,8 +154,12 @@ def fetch_stock_metrics(ticker: str):
 def search_market_news(ticker: str) -> str:
     """Tool: Fetches web articles and sentiment trends via Tavily."""
     try:
-        search = TavilyAnswer()
-        return search.run(f"Latest stock market news and financial investor sentiment for ticker: {ticker}")
+        client = TavilyClient()  # reads TAVILY_API_KEY from the environment
+        result = client.search(
+            f"Latest stock market news and financial investor sentiment for ticker: {ticker}",
+            include_answer=True,
+        )
+        return result.get("answer") or "No web research found."
     except Exception as e:
         return f"Could not gather web research: {str(e)}"
 
@@ -280,7 +284,7 @@ def state_initializer(state: AgentState):
     extracted_ticker = response.content.strip().upper()
     print(f"[AGENT LOG] Extracted Ticker: {extracted_ticker}")
 
-    if extracted_ticker == "NONE" or not re.match(r"^[A-Z]{1,10}(\.[A-Z]{1,3})?$", extracted_ticker):
+    if extracted_ticker == "NONE" or not re.fullmatch(r"[A-Z][A-Z0-9&\-]{0,11}(\.[A-Z]{1,3})?", extracted_ticker):
         return {
             "ticker": "",
             "messages": [AIMessage(content="I couldn't identify a single, specific stock ticker in your message. "
