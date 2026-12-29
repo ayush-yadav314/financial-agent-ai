@@ -94,6 +94,39 @@ llm_analyst = ChatGoogleGenerativeAI(
 # =====================================================================
 # 3. DEFINE THE PROGRAMMATIC TOOLS
 # =====================================================================
+def _metrics_from_history(candidates: list):
+    """Fallback when Yahoo blocks .info: build basic metrics from daily price history."""
+    for candidate in candidates:
+        try:
+            hist = yf.Ticker(candidate).history(period="1y")
+            closes = hist["Close"].dropna()
+            if len(closes) < 2:
+                continue
+            price = round(float(closes.iloc[-1]), 2)
+            prev = round(float(closes.iloc[-2]), 2)
+            high = round(float(hist["High"].max()), 2)
+            low = round(float(hist["Low"].min()), 2)
+        except YFRateLimitError:
+            return None
+        except Exception:
+            continue
+        currency = "INR" if candidate.endswith((".NS", ".BO")) else ("N/A" if "." in candidate else "USD")
+        cur = CURRENCY_SYMBOLS.get(currency, "")
+        formatted = f"""
+        Company Name: {candidate}
+        Ticker Used: {candidate}
+        Currency: {currency}
+        Latest Daily Price (from price history, may not be live): {cur}{price}
+        52-Week High: {cur}{high}
+        52-Week Low: {cur}{low}
+        P/E Ratio: Not available
+        Profit Margins: Not available
+        """
+        metrics_dict = {"price": price, "pe": None, "low_52": low, "high_52": high, "prev_close": prev}
+        return candidate, formatted, metrics_dict
+    return None
+
+
 def fetch_stock_metrics(ticker: str):
     """Tool: Fetches fundamentals from Yahoo Finance, with .NS/.BO fallback.
     Stops immediately if Yahoo rate-limits us.
@@ -147,6 +180,11 @@ def fetch_stock_metrics(ticker: str):
                 break
         if rate_limited:
             break
+
+    fallback = _metrics_from_history(candidates)
+    if fallback:
+        print(f"[AGENT LOG] Used price-history fallback for {ticker}. .info error: {last_error!r}")
+        return fallback
 
     print(f"[AGENT LOG] Metrics unavailable for {ticker} (tried up to: {', '.join(candidates)}). Last error: {last_error!r}")
     return ticker, f"Could not gather market metrics for '{ticker}'. Last error: {last_error}", {}
