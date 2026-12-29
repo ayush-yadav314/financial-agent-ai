@@ -281,7 +281,7 @@ def state_initializer(state: AgentState):
     """
 
     response = llm_extractor.invoke([HumanMessage(content=prompt)])
-    extracted_ticker = response.content.strip().upper()
+    extracted_ticker = _content_to_text(response.content).strip().upper()
     print(f"[AGENT LOG] Extracted Ticker: {extracted_ticker}")
 
     if extracted_ticker == "NONE" or not re.fullmatch(r"[A-Z][A-Z0-9&\-]{0,11}(\.[A-Z]{1,3})?", extracted_ticker):
